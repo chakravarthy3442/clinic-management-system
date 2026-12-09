@@ -4,5 +4,9 @@ build
 .env
 .env.local
 .pgdata
+.vercel
 *.log
 .DS_Store
+
+.vercel
+.env*

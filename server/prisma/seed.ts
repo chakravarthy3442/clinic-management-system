@@ -1,11 +1,8 @@
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { PrismaClient, type RoleName } from '@prisma/client';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const prisma = new PrismaClient();
@@ -884,8 +881,7 @@ export async function seedDatabase() {
 }
 
 const isDirect =
-  process.argv[1] &&
-  import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop() || '');
+  typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module;
 
 if (isDirect) {
   seedDatabase()

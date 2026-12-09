@@ -6,7 +6,6 @@ import fs from 'fs';
 import helmet from 'helmet';
 import http from 'http';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
 import { initWebSocketServer } from './lib/ws.js';
@@ -26,9 +25,6 @@ import reportsRoutes from './routes/reports.routes.js';
 import settingsRoutes from './routes/settings.routes.js';
 import treatmentsRoutes from './routes/treatments.routes.js';
 import usersRoutes from './routes/users.routes.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 export function createApp() {
   const app = express();
@@ -131,8 +127,7 @@ export function createApp() {
 const app = createApp();
 
 const isMainModule =
-  process.argv[1] &&
-  import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop() || '');
+  typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module;
 
 if (!process.env.VERCEL && (isMainModule || process.env.START_SERVER === 'true')) {
   const server = http.createServer(app);
