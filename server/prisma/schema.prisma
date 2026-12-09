@@ -1,0 +1,695 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  ADMIN
+  RECEPTIONIST
+  DOCTOR
+  PHARMACIST
+  THERAPIST
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum AppointmentType {
+  NEW_CONSULTATION
+  FOLLOW_UP
+  PANCHAKARMA
+  GENERAL
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CHECKED_IN
+  WAITING
+  WITH_DOCTOR
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum ConsultationStatus {
+  DRAFT
+  FINALIZED
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  FINALIZED
+}
+
+enum TreatmentPlanStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TreatmentSessionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  MISSED
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  VOID
+}
+
+enum InvoiceItemType {
+  CONSULTATION
+  TREATMENT
+  MEDICINE
+  OTHER
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  BANK_TRANSFER
+}
+
+enum InventoryTransactionType {
+  STOCK_IN
+  STOCK_OUT
+  SALE
+  ADJUSTMENT
+  EXPIRED_WRITE_OFF
+}
+
+enum NotificationCategory {
+  APPOINTMENT
+  QUEUE
+  PAYMENT
+  INVENTORY
+  FOLLOW_UP
+  SYSTEM
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  displayName String
+  description String?
+  permissions Json     @default("[]")
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id                    String                 @id @default(cuid())
+  username              String                 @unique
+  email                 String                 @unique
+  passwordHash          String
+  fullName              String
+  phone                 String?
+  isActive              Boolean                @default(true)
+  roleId                String
+  role                  Role                   @relation(fields: [roleId], references: [id])
+  lastLoginAt           DateTime?
+  isDemo                Boolean                @default(false)
+  staffProfile          StaffProfile?
+  doctor                Doctor?
+  sessions              Session[]
+  registeredPatients    Patient[]              @relation("RegisteredPatients")
+  createdAppointments   Appointment[]          @relation("CreatedAppointments")
+  assignedTreatmentPlan TreatmentPlan[]        @relation("TherapistPlans")
+  treatmentSessions     TreatmentSession[]     @relation("TherapistSessions")
+  createdInvoices       Invoice[]              @relation("CreatedInvoices")
+  receivedPayments      Payment[]              @relation("ReceivedPayments")
+  inventoryTransactions InventoryTransaction[] @relation("PerformedInventoryTx")
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  @@index([roleId])
+  @@index([isActive])
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rememberMe Boolean   @default(false)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model StaffProfile {
+  id               String    @id @default(cuid())
+  staffCode        String    @unique
+  userId           String    @unique
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department       String?
+  designation      String?
+  qualification    String?
+  experienceYears  Int?      @default(0)
+  phone            String?
+  address          String?
+  joiningDate      DateTime  @default(now())
+  emergencyContact String?
+  notes            String?
+  isDemo           Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model Patient {
+  id                 String          @id @default(cuid())
+  patientCode        String          @unique
+  fullName           String
+  dateOfBirth        DateTime?
+  age                Int
+  gender             Gender
+  phone              String
+  altPhone           String?
+  email              String?
+  address            String
+  emergencyContact   String
+  bloodGroup         String?
+  registrationDate   DateTime        @default(now())
+  knownAllergies     String?
+  medicalHistory     String?
+  currentMedications String?
+  registeredById     String?
+  registeredBy       User?           @relation("RegisteredPatients", fields: [registeredById], references: [id], onDelete: SetNull)
+  isDemo             Boolean         @default(false)
+  appointments       Appointment[]
+  consultations      Consultation[]
+  prescriptions      Prescription[]
+  treatmentPlans     TreatmentPlan[]
+  invoices           Invoice[]
+  payments           Payment[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([fullName])
+  @@index([phone])
+  @@index([registrationDate])
+}
+
+model Doctor {
+  id                  String             @id @default(cuid())
+  doctorCode          String             @unique
+  userId              String             @unique
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName            String
+  qualification       String
+  specialization      String
+  experienceYears     Int                @default(0)
+  registrationNumber  String?
+  phone               String
+  email               String
+  address             String?
+  consultationFee     Float              @default(500)
+  workingDays         String[]           @default(["MON", "TUE", "WED", "THU", "FRI", "SAT"])
+  workingHoursStart   String             @default("09:00")
+  workingHoursEnd     String             @default("18:00")
+  breakStart          String?            @default("13:00")
+  breakEnd            String?            @default("14:00")
+  appointmentDuration Int                @default(20)
+  profilePhoto        String?
+  isActive            Boolean            @default(true)
+  isDemo              Boolean            @default(false)
+  slots               AppointmentSlot[]
+  appointments        Appointment[]
+  consultations       Consultation[]
+  consultationNotes   ConsultationNote[]
+  prescriptions       Prescription[]
+  treatmentPlans      TreatmentPlan[]
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([isActive])
+}
+
+model AppointmentSlot {
+  id          String    @id @default(cuid())
+  doctorId    String
+  doctor      Doctor    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  dayOfWeek   Int?
+  slotDate    DateTime?
+  startTime   String
+  endTime     String
+  isAvailable Boolean   @default(true)
+  reason      String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([doctorId, dayOfWeek])
+  @@index([doctorId, slotDate])
+}
+
+model Appointment {
+  id              String            @id @default(cuid())
+  appointmentCode String            @unique
+  tokenNumber     Int?
+  patientId       String
+  patient         Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorId        String
+  doctor          Doctor            @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointmentDate DateTime
+  timeSlot        String
+  durationMinutes Int               @default(20)
+  appointmentType AppointmentType   @default(GENERAL)
+  reasonForVisit  String
+  notes           String?
+  status          AppointmentStatus @default(SCHEDULED)
+  activeSlotKey   String?           @unique
+  checkedInAt     DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdById     String?
+  createdBy       User?             @relation("CreatedAppointments", fields: [createdById], references: [id], onDelete: SetNull)
+  isDemo          Boolean           @default(false)
+  consultation    Consultation?
+  invoices        Invoice[]
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([doctorId, appointmentDate])
+  @@index([patientId])
+  @@index([status])
+}
+
+model Consultation {
+  id                       String             @id @default(cuid())
+  consultationCode         String             @unique
+  patientId                String
+  patient                  Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorId                 String
+  doctor                   Doctor             @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointmentId            String?            @unique
+  appointment              Appointment?       @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  consultationDate         DateTime           @default(now())
+  chiefComplaints          String
+  symptoms                 String
+  symptomDuration          String?
+  relevantMedicalHistory   String?
+  examinationFindings      String?
+  prakritiAssessment       String?
+  vataAssessment           String?
+  pittaAssessment          String?
+  kaphaAssessment          String?
+  diagnosis                String?
+  clinicalNotes            String?
+  treatmentRecommendations String?
+  dietaryAdvice            String?
+  lifestyleRecommendations String?
+  followUpInstructions     String?
+  followUpDate             DateTime?
+  followUpCompleted        Boolean            @default(false)
+  followUpNotes            String?
+  status                   ConsultationStatus @default(DRAFT)
+  finalizedAt              DateTime?
+  isDemo                   Boolean            @default(false)
+  notes                    ConsultationNote[]
+  prescriptions            Prescription[]
+  treatmentPlans           TreatmentPlan[]
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([followUpDate])
+}
+
+model ConsultationNote {
+  id             String       @id @default(cuid())
+  consultationId String
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  authorDoctorId String
+  authorDoctor   Doctor       @relation(fields: [authorDoctorId], references: [id], onDelete: Restrict)
+  noteType       String       @default("CLINICAL")
+  isRestricted   Boolean      @default(true)
+  content        String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([consultationId])
+}
+
+model Prescription {
+  id                     String                 @id @default(cuid())
+  prescriptionCode       String                 @unique
+  consultationId         String?
+  consultation           Consultation?          @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  patientId              String
+  patient                Patient                @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorId               String
+  doctor                 Doctor                 @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  prescriptionDate       DateTime               @default(now())
+  diagnosis              String?
+  dietaryRecommendations String?
+  lifestyleInstructions  String?
+  followUpDate           DateTime?
+  doctorNotes            String?
+  status                 PrescriptionStatus     @default(DRAFT)
+  finalizedAt            DateTime?
+  isDemo                 Boolean                @default(false)
+  medicines              PrescriptionMedicine[]
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([consultationId])
+}
+
+model PrescriptionMedicine {
+  id                   String       @id @default(cuid())
+  prescriptionId       String
+  prescription         Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  medicineId           String?
+  medicine             Medicine?    @relation(fields: [medicineId], references: [id], onDelete: SetNull)
+  medicineName         String
+  ayurvedicFormulation String?
+  dosage               String
+  frequency            String
+  duration             String
+  route                String       @default("Oral")
+  instructions         String?
+  sortOrder            Int          @default(0)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  @@index([prescriptionId])
+}
+
+model Treatment {
+  id              String          @id @default(cuid())
+  treatmentCode   String          @unique
+  name            String
+  category        String
+  description     String
+  durationMinutes Int             @default(45)
+  price           Float
+  isActive        Boolean         @default(true)
+  isDemo          Boolean         @default(false)
+  treatmentPlans  TreatmentPlan[]
+  invoiceItems    InvoiceItem[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+model TreatmentPlan {
+  id                   String              @id @default(cuid())
+  planCode             String              @unique
+  patientId            String
+  patient              Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorId             String
+  doctor               Doctor              @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  consultationId       String?
+  consultation         Consultation?       @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  treatmentId          String?
+  treatment            Treatment?          @relation(fields: [treatmentId], references: [id], onDelete: SetNull)
+  treatmentName        String
+  treatmentDescription String?
+  numberOfSessions     Int                 @default(1)
+  sessionFrequency     String              @default("Daily")
+  startDate            DateTime
+  expectedEndDate      DateTime?
+  instructions         String?
+  followUpDate         DateTime?
+  assignedTherapistId  String?
+  assignedTherapist    User?               @relation("TherapistPlans", fields: [assignedTherapistId], references: [id], onDelete: SetNull)
+  status               TreatmentPlanStatus @default(PLANNED)
+  isDemo               Boolean             @default(false)
+  sessions             TreatmentSession[]
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  @@index([patientId])
+  @@index([doctorId])
+}
+
+model TreatmentSession {
+  id              String                 @id @default(cuid())
+  treatmentPlanId String
+  treatmentPlan   TreatmentPlan          @relation(fields: [treatmentPlanId], references: [id], onDelete: Cascade)
+  sessionNumber   Int
+  scheduledDate   DateTime
+  scheduledTime   String                 @default("10:00")
+  therapistId     String?
+  therapist       User?                  @relation("TherapistSessions", fields: [therapistId], references: [id], onDelete: SetNull)
+  therapistName   String?
+  status          TreatmentSessionStatus @default(SCHEDULED)
+  outcomeNotes    String?
+  completedAt     DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  @@index([treatmentPlanId])
+  @@index([scheduledDate])
+}
+
+model Supplier {
+  id            String          @id @default(cuid())
+  supplierCode  String          @unique
+  name          String
+  contactPerson String?
+  phone         String
+  email         String?
+  address       String?
+  gstNumber     String?
+  isActive      Boolean         @default(true)
+  isDemo        Boolean         @default(false)
+  batches       MedicineBatch[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model Medicine {
+  id                    String                 @id @default(cuid())
+  medicineCode          String                 @unique
+  name                  String
+  ayurvedicCategory     String
+  manufacturer          String
+  unit                  String                 @default("Unit")
+  reorderLevel          Int                    @default(10)
+  description           String?
+  isActive              Boolean                @default(true)
+  isDemo                Boolean                @default(false)
+  batches               MedicineBatch[]
+  inventoryTransactions InventoryTransaction[]
+  prescriptionItems     PrescriptionMedicine[]
+  invoiceItems          InvoiceItem[]
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  @@index([name])
+}
+
+model MedicineBatch {
+  id                String                 @id @default(cuid())
+  medicineId        String
+  medicine          Medicine               @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  supplierId        String?
+  supplier          Supplier?              @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  batchNumber       String
+  purchasePrice     Float
+  sellingPrice      Float
+  initialQuantity   Int
+  availableQuantity Int
+  expiryDate        DateTime
+  receivedDate      DateTime               @default(now())
+  transactions      InventoryTransaction[]
+  invoiceItems      InvoiceItem[]
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@unique([medicineId, batchNumber])
+  @@index([expiryDate])
+}
+
+model InventoryTransaction {
+  id              String                   @id @default(cuid())
+  medicineId      String
+  medicine        Medicine                 @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  batchId         String?
+  batch           MedicineBatch?           @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  transactionType InventoryTransactionType
+  quantity        Int
+  unitPrice       Float?
+  referenceType   String?
+  referenceId     String?
+  notes           String?
+  performedById   String?
+  performedBy     User?                    @relation("PerformedInventoryTx", fields: [performedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime                 @default(now())
+
+  @@index([medicineId])
+  @@index([createdAt])
+}
+
+model Invoice {
+  id               String        @id @default(cuid())
+  invoiceNumber    String        @unique
+  patientId        String
+  patient          Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  appointmentId    String?
+  appointment      Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  consultationFee  Float         @default(0)
+  treatmentCharges Float         @default(0)
+  medicineCharges  Float         @default(0)
+  otherCharges     Float         @default(0)
+  subtotal         Float         @default(0)
+  discount         Float         @default(0)
+  taxPercent       Float         @default(0)
+  taxAmount        Float         @default(0)
+  totalAmount      Float         @default(0)
+  paidAmount       Float         @default(0)
+  balanceAmount    Float         @default(0)
+  status           InvoiceStatus @default(UNPAID)
+  invoiceDate      DateTime      @default(now())
+  notes            String?
+  createdById      String?
+  createdBy        User?         @relation("CreatedInvoices", fields: [createdById], references: [id], onDelete: SetNull)
+  isDemo           Boolean       @default(false)
+  items            InvoiceItem[]
+  payments         Payment[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([patientId])
+  @@index([invoiceDate])
+  @@index([status])
+}
+
+model InvoiceItem {
+  id          String          @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  itemType    InvoiceItemType
+  description String
+  quantity    Int             @default(1)
+  unitPrice   Float
+  totalPrice  Float
+  medicineId  String?
+  medicine    Medicine?       @relation(fields: [medicineId], references: [id], onDelete: SetNull)
+  batchId     String?
+  batch       MedicineBatch?  @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  treatmentId String?
+  treatment   Treatment?      @relation(fields: [treatmentId], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id                   String        @id @default(cuid())
+  receiptNumber        String        @unique
+  invoiceId            String
+  invoice              Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  patientId            String
+  patient              Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  amount               Float
+  paymentMethod        PaymentMethod
+  transactionReference String?
+  paymentDate          DateTime      @default(now())
+  notes                String?
+  receivedById         String?
+  receivedBy           User?         @relation("ReceivedPayments", fields: [receivedById], references: [id], onDelete: SetNull)
+  isDemo               Boolean       @default(false)
+  createdAt            DateTime      @default(now())
+
+  @@index([invoiceId])
+  @@index([paymentDate])
+}
+
+model Notification {
+  id              String               @id @default(cuid())
+  recipientUserId String?
+  recipientUser   User?                @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+  recipientRole   RoleName?
+  title           String
+  message         String
+  category        NotificationCategory
+  referenceType   String?
+  referenceId     String?
+  isRead          Boolean              @default(false)
+  readAt          DateTime?
+  createdAt       DateTime             @default(now())
+
+  @@index([recipientUserId, isRead])
+  @@index([recipientRole, isRead])
+  @@index([createdAt])
+}
+
+model ClinicSettings {
+  id                           Int      @id @default(1)
+  clinicName                   String   @default("SREE PRIYA CLINIC")
+  tagline                      String   @default("Traditional Ayurveda, Holistic Healing.")
+  address                      String   @default("108 Dhanvantari Road, Indiranagar, Bengaluru, Karnataka 560038")
+  phone                        String   @default("+91 80 4123 7890")
+  email                        String   @default("care@sreepriyaclinic.com")
+  website                      String   @default("https://sreepriyaclinic.com")
+  logoUrl                      String?
+  appointmentDuration          Int      @default(20)
+  workingDays                  String[] @default(["MON", "TUE", "WED", "THU", "FRI", "SAT"])
+  workingHoursStart            String   @default("09:00")
+  workingHoursEnd              String   @default("18:00")
+  breakStart                   String   @default("13:00")
+  breakEnd                     String   @default("14:00")
+  allowSameDayBooking          Boolean  @default(true)
+  maxAdvanceBookingDays        Int      @default(30)
+  invoicePrefix                String   @default("SPC-INV")
+  taxRatePercent               Float    @default(0)
+  currencyCode                 String   @default("INR")
+  currencySymbol               String   @default("₹")
+  enabledPaymentMethods        String[] @default(["CASH", "UPI", "CARD", "BANK_TRANSFER"])
+  prescriptionHeader           String   @default("SREE PRIYA CLINIC — Traditional Ayurveda, Holistic Healing.")
+  prescriptionFooter           String   @default("Follow prescribed diet & dinacharya. Bring this sheet on your follow-up visit.")
+  showClinicLogoOnPrescription Boolean  @default(true)
+  showSignatureArea            Boolean  @default(true)
+  minPasswordLength            Int      @default(8)
+  sessionTimeoutMinutes        Int      @default(720)
+  requireSpecialChar           Boolean  @default(true)
+  updatedAt                    DateTime @updatedAt
+  createdAt                    DateTime @default(now())
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  actorUser   User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorEmail  String?
+  actorRole   String?
+  action      String
+  entityType  String
+  entityId    String?
+  summary     String
+  details     Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
