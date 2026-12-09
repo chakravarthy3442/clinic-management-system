@@ -4,6 +4,7 @@
     "frontend": {
       "root": "client",
       "framework": "vite",
+      "installCommand": "npm install --include=dev",
       "buildCommand": "npm run build",
       "outputDirectory": "dist",
       "rewrites": [
@@ -13,6 +14,7 @@
     "backend": {
       "root": "server",
       "framework": "express",
+      "installCommand": "npm install --include=dev",
       "entrypoint": "src/index.ts"
     }
   },
